@@ -1,0 +1,6 @@
+1) pip install -r requirements.txt
+2) python app.py
+3) Abre http://127.0.0.1:5000        (mensajes: /admin, usuario admin, clave cambiar123)
+Edita telefonos, correo, web y redes al inicio de app.py.
+La base global_focus.db se crea sola. Para cambiar servicios, borra ese archivo y reinicia.
+Para cambiar la clave: set ADMIN_PASSWORD=tuclave  (Windows)  /  export ADMIN_PASSWORD=tuclave (Mac/Linux)
