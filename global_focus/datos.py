@@ -9,7 +9,7 @@ CONFIG = {
     "whatsapp_url": "https://api.whatsapp.com/send/?phone=51960389151&text=¡Hola%21+Vengo+de+su+sitio+web+y+quisiera+más+información&type=phone_number&app_absent=0",
     "correo": "mktpublicidadcorporativo@gmail.com",  # Reemplazar por el correo oficial
     "dir_linea1": "Jr. Carabaya 1128, Of. 216",     # Dirección corta para el pie de página
-    "dir_linea2": "Cercado de Lima- SUC. Arequipa- Trujillo- Perú",
+    "dir_linea2": "Cercado de Lima - SUC. Arequipa - Trujillo - Perú",
     "mapa_lat": -12.054594126562296,               # Coordenadas del mapa
     "mapa_lng": -77.03556743975349,
     "mision": "Ayudar a las empresas a comunicar mejor lo que hacen, con diseño, publicidad y tecnología al servicio de sus resultados.",
