@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Hoja {{ cod }} | {{ c.empresa }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<main class="hoja">
+  <h1>Hoja {{ cod }}</h1>
+  <p>{% if correo_ok == '1' %}Te enviamos una copia a {{ r.correo }}. {% endif %}Guarda el enlace de esta página: es personal y con él sigues tu caso.</p>
+
+  <section class="papel">
+    <p class="hoja-prov">{{ c.empresa }}{% if c.ruc %} · RUC {{ c.ruc }}{% endif %}<br>{{ c.dir_linea1 }}, {{ c.dir_linea2 }}</p>
+    <dl>
+      <dt>Fecha y hora</dt><dd>{{ r.creado }}</dd>
+      <dt>Consumidor</dt><dd>{{ r.nombre }} · {{ r.doc_tipo }} {{ r.doc_num }}</dd>
+      <dt>Domicilio</dt><dd>{{ r.domicilio }}</dd>
+      <dt>Contacto</dt><dd>{{ r.telefono }} · {{ r.correo }}</dd>
+      <dt>Servicio</dt><dd>{{ r.bien }}</dd>
+      <dt>Tema</dt><dd>{{ r.descripcion }}</dd>
+      {% if r.monto %}<dt>Monto reclamado</dt><dd>S/ {{ r.monto }}</dd>{% endif %}
+      <dt>Tipo</dt><dd>{{ r.tipo }}</dd>
+      <dt>Detalle</dt><dd>{{ r.detalle }}</dd>
+      <dt>Plazo de respuesta</dt><dd>Hasta el {{ vence.strftime('%d/%m/%Y') }} ({{ plazo }} días hábiles)</dd>
+      <dt>Respuesta del proveedor</dt><dd>{% if r.respuesta %}{{ r.respuesta }}<br><small>Registrada el {{ r.respondido }}</small>{% else %}Pendiente{% endif %}</dd>
+    </dl>
+  </section>
+
+  <section class="ct-card ct-chat rc-chat" id="rc" aria-label="Chat sobre tu hoja" data-url="{{ url_for('reclamo_chat', token=r.token) }}" data-cerrar="{{ url_for('reclamo_cerrar', token=r.token) }}" data-cerrado="{{ r.cerrado }}">
+    <header class="cc-cab">
+      <span class="cc-av" aria-hidden="true">GF</span>
+      <div><b>{{ c.empresa }}</b><small><i aria-hidden="true"></i> <span id="rc-est">Tu hoja fue registrada · conversemos</span></small></div>
+      <button type="button" id="rc-cerrar" class="cc-x">Cerrar chat</button>
+    </header>
+    <div id="rc-log" class="cc-log" role="log" aria-live="polite"></div>
+    <div id="rc-rapidas" class="cc-rapidas">
+      <button type="button" data-q="¿En qué estado está mi hoja?">Estado de mi caso</button>
+      <button type="button" data-q="Quisiera agregar información a mi caso.">Agregar información</button>
+      <button type="button" data-q="¿Podemos agendar una llamada?">Agendar llamada</button>
+    </div>
+    <form id="rc-form" class="cc-form" autocomplete="off">
+      <input name="texto" placeholder="Escribe tu mensaje…" maxlength="1000" aria-label="Mensaje">
+      <button type="submit" aria-label="Enviar">➤</button>
+    </form>
+    <a class="cc-wa" href="https://wa.me/51960389151?text={{ ('Hola, escribo por mi hoja ' ~ cod)|urlencode }}">¿Prefieres WhatsApp? Continúa por ahí →</a>
+  </section>
+</main>
+<script>
+(() => {
+  const caja = document.getElementById('rc'), log = document.getElementById('rc-log'), form = document.getElementById('rc-form');
+  const rapidas = document.getElementById('rc-rapidas'), cerrar = document.getElementById('rc-cerrar');
+  let ultimo = 0, ocupado = false;
+  function burbuja(m) {
+    if (m.id <= ultimo) return;
+    ultimo = m.id;
+    const b = document.createElement('div'); b.className = 'cc-m ' + (m.de === 'cliente' ? 'yo' : 'ellos');
+    const t = document.createElement('p'); t.textContent = m.texto;
+    const h = document.createElement('small');
+    h.textContent = (m.de === 'agente' ? 'Asesor · ' : m.de === 'auto' ? 'Global Focus · ' : '') + m.creado.slice(11, 16);
+    b.append(t, h); log.append(b);
+  }
+  function cerrado() {
+    form.elements.texto.disabled = true; form.querySelector('button').disabled = true; rapidas.hidden = true;
+    form.elements.texto.placeholder = 'Este chat está cerrado'; cerrar.hidden = true;
+    document.getElementById('rc-est').textContent = 'Chat cerrado';
+  }
+  async function traer() {
+    if (ocupado) return; ocupado = true;
+    try {
+      const r = await fetch(caja.dataset.url + '?desde=' + ultimo, {cache: 'no-store'});
+      if (r.ok) {
+        const d = await r.json(), antes = ultimo;
+        d.mensajes.forEach(burbuja);
+        if (ultimo !== antes) log.scrollTop = log.scrollHeight;
+        if (d.cerrado) cerrado();
+      }
+    } catch {}
+    ocupado = false;
+  }
+  async function mandar(texto) {
+    texto = texto.trim();
+    if (!texto) return;
+    try {
+      const r = await fetch(caja.dataset.url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({texto})});
+      if (r.ok) { form.reset(); rapidas.hidden = true; }
+      else alert((await r.json().catch(() => ({}))).error || 'No se pudo enviar.');
+    } catch { alert('Sin conexión. Inténtalo de nuevo.'); }
+    traer();
+  }
+  form.addEventListener('submit', e => { e.preventDefault(); mandar(form.elements.texto.value); });
+  rapidas.addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) mandar(b.dataset.q); });
+  cerrar.addEventListener('click', async () => {
+    if (!confirm('¿Cerrar este chat? Ya no podrás escribir en él.')) return;
+    try { await fetch(caja.dataset.cerrar, {method: 'POST'}); } catch {}
+    traer();
+  });
+  traer();
+  setInterval(() => { if (!document.hidden) traer(); }, 2000);
+})();
+</script>
+{% endblock %}
