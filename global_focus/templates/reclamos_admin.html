@@ -1,0 +1,105 @@
+{% extends "admin_base.html" %}
+{% block titulo %}Reclamaciones{% endblock %}
+{% block contenido %}
+<header class="adm-top"><div><h1>Reclamaciones</h1><p class="adm-sub">Hojas del Libro de Reclamaciones y sus chats. No se pueden eliminar: deben conservarse al menos 2 años.</p></div></header>
+
+{% if sel %}
+<div class="adm-chat" id="adm-chat" data-mid="{{ sel.id }}">
+  <b>{{ cod(sel) }} · {{ sel.tipo }} de {{ sel.nombre }}</b><br>
+  <small>{{ sel.doc_tipo }} {{ sel.doc_num }} · {{ sel.correo }} · {{ sel.telefono }} · {{ sel.domicilio }}</small>
+  <p><b>{{ sel.bien }}:</b> {{ sel.descripcion }}{% if sel.monto %} (S/ {{ sel.monto }}){% endif %}<br><b>Detalle:</b> {{ sel.detalle }}<br><b>Pedido:</b> {{ sel.pedido }}</p>
+  <p><a href="{{ url_for('hoja', token=sel.token) }}" target="_blank">Ver e imprimir la hoja completa</a></p>
+
+  {% if sel.respuesta %}
+    <p><b>Respuesta formal ({{ sel.respondido }}):</b> {{ sel.respuesta }}</p>
+    {% if request.args.get('correo') == '0' %}<p role="alert">El correo no salió. Envía esta respuesta manualmente a {{ sel.correo }}.</p>{% endif %}
+  {% else %}
+    <form method="post" action="{{ url_for('reclamos_responder', rid=sel.id) }}" class="resp" onsubmit="return confirm('La respuesta formal no se podrá editar. ¿Registrarla?')">
+      <textarea name="respuesta" rows="4" maxlength="3000" required placeholder="Respuesta formal y medidas adoptadas"></textarea>
+      <button class="adm-btn">Registrar respuesta formal</button>
+    </form>
+  {% endif %}
+
+  <div class="l" id="adm-log">{% for m in conv %}<div class="m {{ m.de }}" data-id="{{ m.id }}">{{ m.texto }}<small>{{ m.de }} · {{ m.creado }}</small></div>{% endfor %}</div>
+  {% if sel.cerrado %}<p><b>Chat cerrado.</b></p>{% else %}
+  <form id="adm-form"><input name="texto" placeholder="Responder en el chat…" maxlength="1000" required><button class="adm-btn">Enviar</button></form>
+  <form method="post" action="{{ url_for('reclamos_cerrar', rid=sel.id) }}" onsubmit="return confirm('¿Cerrar este chat?')"><button class="adm-btn rojo">Cerrar chat</button></form>
+  {% endif %}
+  <p><a href="{{ url_for('reclamaciones') }}">Volver a la lista</a></p>
+</div>
+{% endif %}
+
+<div id="adm-lista">
+<div class="adm-resumen">
+  <div class="adm-dato"><b>{{ filas|length }}</b><span>Hojas</span></div>
+  <div class="adm-dato"><b>{{ filas|rejectattr('respuesta')|list|length }}</b><span>Sin responder</span></div>
+  <div class="adm-dato"><b>{{ filas|selectattr('vencido')|list|length }}</b><span>Vencidas</span></div>
+</div>
+{% if not filas %}
+<p class="adm-vacia">Aún no hay hojas registradas.</p>
+{% else %}
+<div class="adm-tabla"><table class="t-rec">
+  <thead><tr><th>Hoja</th><th>Consumidor</th><th>Tipo</th><th>Detalle</th><th>Responder hasta</th><th>Estado</th><th>Chat</th></tr></thead>
+  <tbody>
+  {% for f in filas %}
+    <tr>
+      <td>{{ f.cod }}<br><small>{{ f.creado[:16] }}</small></td>
+      <td>{{ f.nombre }}<br><small>{{ f.correo }}</small></td>
+      <td>{{ f.tipo }}</td>
+      <td class="col-msg"><div>{{ f.detalle }}</div></td>
+      <td>{{ f.vence }}</td>
+      <td><span class="adm-estado {{ 'cerrado' if f.respuesta else 'abierto' }}">{{ 'Respondida' if f.respuesta else 'Vencida' if f.vencido else 'Pendiente' }}</span></td>
+      <td><a href="{{ url_for('reclamaciones', chat=f.id) }}">Abrir ({{ f.n_chat }})</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const chat = document.getElementById('adm-chat'), lista = document.getElementById('adm-lista');
+  const base = '/admin/reclamaciones';
+  async function traer() {
+    if (!chat) return;
+    const log = document.getElementById('adm-log'), ultimo = log.lastElementChild ? log.lastElementChild.dataset.id : 0;
+    const r = await fetch(base + '/' + chat.dataset.mid + '/json?desde=' + ultimo, {cache: 'no-store'});
+    if (r.status === 401) { location.href = '/login'; return; }
+    if (!r.ok) return;
+    (await r.json()).mensajes.forEach(m => {
+      if (log.querySelector('[data-id="' + m.id + '"]')) return;
+      const d = document.createElement('div'); d.className = 'm ' + m.de; d.dataset.id = m.id; d.textContent = m.texto;
+      const s = document.createElement('small'); s.textContent = m.de + ' · ' + m.creado; d.append(s);
+      log.append(d); log.scrollTop = log.scrollHeight;
+    });
+  }
+  const form = document.getElementById('adm-form');
+  if (form) form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const inp = form.elements.texto, texto = inp.value.trim();
+    if (!texto) return;
+    const r = await fetch(base + '/' + chat.dataset.mid + '/enviar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({texto})});
+    if (r.ok) inp.value = ''; else alert('No se pudo enviar.');
+    traer();
+  });
+  let huella = null;
+  async function vigilar() {
+    if (document.hidden) return;
+    try {
+      const r = await fetch(base + '/estado', {cache: 'no-store'});
+      if (r.status === 401) { location.href = '/login'; return; }
+      const h = await r.text();
+      if (huella !== null && h !== huella) {
+        const doc = new DOMParser().parseFromString(await (await fetch(base, {cache: 'no-store'})).text(), 'text/html');
+        lista.innerHTML = doc.getElementById('adm-lista').innerHTML;
+      }
+      huella = h;
+      await traer();
+    } catch {}
+  }
+  vigilar(); setInterval(vigilar, 2500);
+})();
+</script>
+{% endblock %}
